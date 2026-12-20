@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NIFTY 50 Paper-Trading Terminal</title>
+  <style>
+    :root { --bg:#0d0e11; --card:#16181f; --border:#262934; --text:#eaeef7; --muted:#8b92a5; --green:#00c853; --red:#ff5252; --gold:#d4af37; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
+    body { background:var(--bg); color:var(--text); padding:20px; max-width:1100px; margin:auto; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:14px; }
+    .badge { padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#1f2330; border:1px solid var(--border); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin-bottom:22px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+    .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:0.5px; }
+    .value { font-size:24px; font-weight:700; margin-top:6px; }
+    .green { color:var(--green); } .red { color:var(--red); } .gold { color:var(--gold); }
+    h2 { font-size:16px; margin:20px 0 10px; color:#cfd6e6; }
+    table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; font-size:14px; }
+    th, td { padding:11px 12px; text-align:left; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-size:12px; text-transform:uppercase; background:#12141a; }
+    .empty { color:var(--muted); padding:20px; text-align:center; }
+    .meta { color:var(--muted); font-size:12px; margin-top:16px; text-align:right; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 style="font-size:20px;">NIFTY 50 • 20-EMA Pullback Paper Terminal</h1>
+      <div style="color:var(--muted);font-size:13px;margin-top:4px;">Ultra-Selective Long-Only • Exact Dhan Intraday Charges</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span id="statusBadge" class="badge">Loading...</span>
+      <span id="niftyBadge" class="badge">NIFTY: --</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card"><div class="label">Total Equity</div><div id="equity" class="value">₹7,000.00</div></div>
+    <div class="card"><div class="label">Available Cash</div><div id="cash" class="value">₹7,000.00</div></div>
+    <div class="card"><div class="label">Total Net P&L</div><div id="totalPnl" class="value">₹0.00</div></div>
+    <div class="card"><div class="label">Win Rate / Trades</div><div id="winRate" class="value">0% (0)</div></div>
+  </div>
+
+  <h2>Open Position (Live)</h2>
+  <div id="openPosBox" class="card"><div class="empty">No active open position right now.</div></div>
+
+  <h2>Order Book</h2>
+  <table>
+    <thead><tr><th>Time</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Price</th><th>Tag</th><th>Status</th></tr></thead>
+    <tbody id="ordersBody"><tr><td colspan="7" class="empty">No orders yet.</td></tr></tbody>
+  </table>
+
+  <h2>Closed Positions (Trade History)</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Symbol</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Reason</th><th>Dhan Charges</th><th>Net P&L</th></tr></thead>
+    <tbody id="closedBody"><tr><td colspan="8" class="empty">No closed trades yet.</td></tr></tbody>
+  </table>
+
+  <div id="lastUpdated" class="meta">Auto-refreshes every 60s</div>
+
+  <script>
+    const fmt = n => `₹${Number(n).toFixed(2)}`;
+    async function loadDashboard() {
+      try {
+        const res = await fetch(`portfolio.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error("Run workflow once to initialize portfolio.json");
+        const p = await res.json();
+
+        document.getElementById("statusBadge").textContent = p.status || "IDLE";
+        document.getElementById("niftyBadge").textContent = `NIFTY: ${p.nifty_regime || "--"}`;
+        document.getElementById("lastUpdated").textContent = `Last updated: ${p.last_updated} • Auto-refreshes every 60s`;
+
+        const openVal = p.open_position ? (p.open_position.ltp * p.open_position.qty) : 0;
+        const equity = p.cash + openVal;
+        const totalPnl = equity - p.starting_capital;
+
+        document.getElementById("equity").textContent = fmt(equity);
+        document.getElementById("cash").textContent = fmt(p.cash);
+        const pnlEl = document.getElementById("totalPnl");
+        pnlEl.textContent = (totalPnl >= 0 ? "+" : "") + fmt(totalPnl);
+        pnlEl.className = "value " + (totalPnl >= 0 ? "green" : "red");
+
+        const closed = p.closed_trades || [];
+        const wins = closed.filter(t => t.net_pnl > 0).length;
+        const wr = closed.length ? ((wins / closed.length) * 100).toFixed(1) : "0.0";
+        document.getElementById("winRate").textContent = `${wr}% (${closed.length})`;
+
+        const openBox = document.getElementById("openPosBox");
+        if (p.open_position) {
+          const o = p.open_position;
+          const uCls = o.unrealized_pnl >= 0 ? "green" : "red";
+          openBox.innerHTML = `
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;">
+              <div><div class="label">Symbol</div><div class="value gold">${o.symbol} (BUY)</div></div>
+              <div><div class="label">Qty</div><div class="value">${o.qty}</div></div>
+              <div><div class="label">Entry / Live LTP</div><div class="value">${fmt(o.entry)} / ${fmt(o.ltp)}</div></div>
+              <div><div class="label">SL / Target</div><div class="value">${fmt(o.stop)} / ${fmt(o.target)}</div></div>
+              <div><div class="label">Unrealized P&L</div><div class="value ${uCls}">${o.unrealized_pnl >= 0 ? "+" : ""}${fmt(o.unrealized_pnl)}</div></div>
+            </div>`;
+        } else {
+          openBox.innerHTML = `<div class="empty">No active open position right now.</div>`;
+        }
+
+        const orders = p.orders || [];
+        document.getElementById("ordersBody").innerHTML = orders.length
+          ? orders.map(o => `<tr><td>${o.time}</td><td><b>${o.symbol}</b></td><td class="${o.side==='BUY'?'green':'red'}">${o.side}</td><td>${o.qty}</td><td>${fmt(o.price)}</td><td>${o.tag}</td><td>${o.status}</td></tr>`).join("")
+          : `<tr><td colspan="7" class="empty">No orders yet.</td></tr>`;
+
+        document.getElementById("closedBody").innerHTML = closed.length
+          ? closed.map(t => `<tr><td>${t.date}</td><td><b>${t.symbol}</b></td><td>${t.qty}</td><td>${fmt(t.entry)}</td><td>${fmt(t.exit)}</td><td>${t.exit_reason}</td><td>${fmt(t.dhan_charges)}</td><td class="${t.net_pnl>=0?'green':'red'}">${t.net_pnl>=0?'+':''}${fmt(t.net_pnl)}</td></tr>`).join("")
+          : `<tr><td colspan="8" class="empty">No closed trades yet.</td></tr>`;
+      } catch (err) {
+        document.getElementById("statusBadge").textContent = "Waiting for first run";
+      }
+    }
+    loadDashboard();
+    setInterval(loadDashboard, 60000);
+  </script>
+</body>
+</html>
