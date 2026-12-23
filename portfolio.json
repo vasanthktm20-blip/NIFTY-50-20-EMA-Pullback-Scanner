@@ -1,9 +1,9 @@
 {
   "starting_capital": 7000.0,
   "cash": 7000.0,
-  "last_updated": "2026-12-22 17:17:33 IST",
-  "status": "NO SETUP TODAY",
-  "nifty_regime": "RED (-0.49%)",
+  "last_updated": "2026-12-23 17:08:45 IST",
+  "status": "SCANNING",
+  "nifty_regime": "GREEN (+0.21%)",
   "open_position": null,
   "orders": [],
   "closed_trades": []
